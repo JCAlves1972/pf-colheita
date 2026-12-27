@@ -16,12 +16,19 @@ h2{font-size:16px;margin:0 0 10px}.muted{color:#617067;font-size:13px;line-heigh
 button{border:0;border-radius:9px;background:#245b3d;color:white;padding:11px 13px;font-weight:600;font-size:14px;margin:4px 3px 4px 0}
 button.secondary{background:#e4ece6;color:#173d2b}button.danger{background:#f5e5e3;color:#8a2c22}
 input{width:100%;padding:11px;border:1px solid #cbd6ce;border-radius:8px;margin:5px 0 9px;font-size:15px}
-#map{height:58vh;min-height:350px;border:1px solid #ccd7ce;border-radius:9px;background:#e9eee9;z-index:1}
+#map{height:58vh;min-height:350px;border:1px solid #ccd7ce;border-radius:9px;background:#e9eee9;z-index:1;position:relative;overflow:hidden}
 .status{font-size:13px;padding:9px;background:#f0f5f1;border-radius:8px;margin-top:8px;line-height:1.4}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
 .point{border-top:1px solid #e5ebe6;padding:9px 0;font-size:13px}
 #pdfFile{width:100%;margin:8px 0}.machine-icon{background:#fff;border:2px solid #173d2b;border-radius:50%;width:24px;height:24px;text-align:center;line-height:20px;font-size:14px}
 .leaflet-control-attribution{font-size:9px}
+.gps-overlay{position:absolute;z-index:1000;left:10px;bottom:28px;max-width:calc(100% - 20px);width:290px;background:rgba(255,255,255,.96);border:1px solid #cbd8ce;border-radius:11px;padding:9px 10px;box-shadow:0 2px 10px #0003;pointer-events:auto}
+.gps-overlay-head{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:#173d2b}
+.gps-dot{width:9px;height:9px;border-radius:50%;background:#9b9b9b;flex:none}
+.gps-dot.active{background:#20a052;box-shadow:0 0 0 3px #20a05222}
+.gps-coords{font-size:11px;line-height:1.45;color:#34443a;margin:5px 0;overflow-wrap:anywhere}
+.gps-overlay button{font-size:12px;padding:7px 10px;margin:2px 3px 0 0;min-height:32px}
+@media(max-width:420px){.gps-overlay{width:255px;padding:8px}.gps-coords{font-size:10px}}
 </style>
 </head>
 <body>
@@ -31,23 +38,25 @@ input{width:100%;padding:11px;border:1px solid #cbd6ce;border-radius:8px;margin:
 <h2>1. Mapa georreferenciado</h2>
 <p class="muted">Carregue o mapa 2066 – IDEAL em PDF. Nesta versão de teste, o georreferenciamento interno desse mapa foi conferido: SIRGAS 2000, com limites geográficos extraídos do GeoPDF.</p>
 <input id="pdfFile" type="file" accept="application/pdf">
-<div id="map"></div>
+<div id="map">
+ <div class="gps-overlay" id="gpsOverlay">
+  <div class="gps-overlay-head"><span class="gps-dot" id="gpsDot"></span><span id="gpsTitle">GPS iniciando automaticamente…</span></div>
+  <div class="gps-coords" id="gpsCoords">Aguardando autorização e sinal do aparelho.</div>
+  <button id="centerBtn" type="button">Centralizar em mim</button>
+  <button class="secondary" id="retryGps" type="button">Tentar GPS novamente</button>
+ </div>
+</div>
 <div class="status" id="mapStatus">Carregue o PDF 2066 – IDEAL para posicionar máquinas sobre o mapa.</div>
 </section>
 <section class="panel">
-<h2>2. Minha posição GPS</h2>
-<div class="row"><button id="gpsBtn">Obter minha posição</button><button class="secondary" id="centerBtn">Centralizar no GPS</button></div>
-<div class="status" id="gpsStatus">GPS ainda não consultado.</div>
-</section>
-<section class="panel">
-<h2>3. Cadastrar máquina ou ponto</h2>
+<h2>2. Cadastrar máquina ou ponto</h2>
 <p class="muted">Digite a identificação livre e salve usando a posição GPS atual. Os pontos ficam guardados neste aparelho.</p>
 <label for="pointName">Nome ou código</label><input id="pointName" placeholder="Ex.: Máquina 07 / Ponto inicial">
 <button id="savePoint">Salvar posição atual</button>
 <div id="points"></div>
 </section>
 <section class="panel">
-<h2>4. Planejar abertura de corte</h2>
+<h2>3. Planejar abertura de corte</h2>
 <p class="muted">Toque em “Marcar início” e depois toque no mapa para escolher o ponto inicial. Em seguida, marque o destino para desenhar a linha e o sentido de avanço. Confira o traçado no mapa antes de usar na operação.</p>
 <div class="row"><button id="startPlan">Marcar início</button><button class="secondary" id="endPlan">Marcar destino</button></div>
 <button class="secondary" id="clearPlan">Limpar planejamento</button>
@@ -64,9 +73,8 @@ input{width:100%;padding:11px;border:1px solid #cbd6ce;border-radius:8px;margin:
 const $=id=>document.getElementById(id);
 const DB='pf-colheita-local-v1';
 const GEO={south:-22.7239,west:-49.1204,north:-22.6796,east:-49.0651,
- // PDF GeoViewport BBox in page user-space points, read from the GeoPDF
  bbox:[22.122,9.41857,1476.92,1173.22]};
-let currentPos=null, mapReady=false, pdfLayer=null, gpsMarker=null, machineLayers=[];
+let currentPos=null, mapReady=false, pdfLayer=null, gpsMarker=null, gpsAccuracyCircle=null, gpsWatchId=null, machineLayers=[];
 let planningMode=null, planStart=null, planEnd=null, planLine=null, planMarkers=[];
 function load(key,fallback){try{return JSON.parse(localStorage.getItem(DB+key))??fallback}catch(e){return fallback}}
 function save(key,val){localStorage.setItem(DB+key,JSON.stringify(val))}
@@ -76,14 +84,14 @@ const map=L.map('map',{zoomControl:true,preferCanvas:true}).setView([(GEO.south+
 mapReady=true;
 const bounds=L.latLngBounds([GEO.south,GEO.west],[GEO.north,GEO.east]);
 function fitMap(){map.fitBounds(bounds)}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function drawMachines(){
  machineLayers.forEach(l=>map.removeLayer(l));machineLayers=[];
- load('points',[]).forEach((p,i)=>{
+ load('points',[]).forEach(p=>{
   const m=L.marker([p.lat,p.lon],{icon:L.divIcon({className:'',html:'<div class="machine-icon">🚜</div>',iconSize:[24,24],iconAnchor:[12,12]})}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>Lat ${p.lat.toFixed(6)}<br>Lon ${p.lon.toFixed(6)}`);
   machineLayers.push(m);
  });
 }
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function openGeoPdf(file){
  if(!file)return;
  if(!/2066.*Ideal|Ideal.*2066/i.test(file.name)){status('mapStatus','Este teste usa o GeoPDF 2066 – IDEAL. Selecione o arquivo 2066 - Ideal - Colheita - Baldeio - V1-1.pdf.');return}
@@ -92,16 +100,16 @@ async function openGeoPdf(file){
  try{
   const bytes=await file.arrayBuffer();
   const dbReq=indexedDB.open('pf-colheita-files',1);
-  dbReq.onupgradeneeded=()=>dbReq.result.createObjectStore('files');
+  dbReq.onupgradeneeded=()=>{if(!dbReq.result.objectStoreNames.contains('files'))dbReq.result.createObjectStore('files')};
   dbReq.onsuccess=()=>{const tx=dbReq.result.transaction('files','readwrite');tx.objectStore('files').put(bytes,'active-pdf')};
   const pdf=await pdfjsLib.getDocument({data:bytes}).promise;
   const page=await pdf.getPage(1), scale=1.5, vp=page.getViewport({scale});
   const full=document.createElement('canvas');full.width=Math.ceil(vp.width);full.height=Math.ceil(vp.height);
   await page.render({canvasContext:full.getContext('2d'),viewport:vp}).promise;
-  // Crop the GeoPDF's georeferenced viewport from the full rendered page.
   const b=GEO.bbox, a=vp.convertToViewportPoint(b[0],b[1]), c=vp.convertToViewportPoint(b[2],b[3]);
   const x=Math.max(0,Math.floor(Math.min(a[0],c[0]))), y=Math.max(0,Math.floor(Math.min(a[1],c[1])));
   const w=Math.min(full.width-x,Math.ceil(Math.abs(c[0]-a[0]))), h=Math.min(full.height-y,Math.ceil(Math.abs(c[1]-a[1])));
+  if(w<=0||h<=0)throw new Error('A área georreferenciada do PDF não foi encontrada.');
   const crop=document.createElement('canvas');crop.width=w;crop.height=h;
   crop.getContext('2d').drawImage(full,x,y,w,h,0,0,w,h);
   const url=crop.toDataURL('image/png');
@@ -114,10 +122,31 @@ async function openGeoPdf(file){
  }catch(e){status('mapStatus','Falha ao ler o GeoPDF: '+e.message)}
 }
 $('pdfFile').addEventListener('change',e=>openGeoPdf(e.target.files[0]));
-function getPosition(){return new Promise((resolve,reject)=>{if(!navigator.geolocation)return reject(Error('GPS não disponível'));navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy}),reject,{enableHighAccuracy:true,timeout:20000,maximumAge:0})})}
-$('gpsBtn').onclick=async()=>{status('gpsStatus','Buscando posição GPS...');try{currentPos=await getPosition();const ll=[currentPos.lat,currentPos.lon];if(gpsMarker)gpsMarker.setLatLng(ll);else gpsMarker=L.circleMarker(ll,{radius:9,color:'#1459c7',weight:3,fillColor:'#4b91ff',fillOpacity:.9}).addTo(map).bindPopup('Minha posição GPS');map.setView(ll,Math.max(map.getZoom(),14));status('gpsStatus',`Latitude: ${currentPos.lat.toFixed(6)} | Longitude: ${currentPos.lon.toFixed(6)} | Precisão informada: ±${Math.round(currentPos.accuracy)} m`)}catch(e){status('gpsStatus','Não foi possível obter GPS: '+e.message)}};
-$('centerBtn').onclick=()=>{if(currentPos)map.setView([currentPos.lat,currentPos.lon],Math.max(map.getZoom(),14));else status('gpsStatus','Obtenha a posição GPS primeiro.')};
-$('savePoint').onclick=()=>{if(!currentPos){status('gpsStatus','Obtenha a posição GPS antes de salvar.');return}const name=$('pointName').value.trim()||'Ponto sem identificação';const pts=load('points',[]);pts.push({...currentPos,name,date:Date.now()});save('points',pts);$('pointName').value='';renderPoints();drawMachines()};
+function gpsError(err){
+ const msg=({1:'Permissão de localização negada. Autorize o GPS nas configurações do navegador.',2:'Posição indisponível. Verifique se a localização do aparelho está ligada.',3:'O GPS demorou para responder. Continue aguardando ou tente novamente.'})[err.code]||'Não foi possível obter GPS.';
+ $('gpsTitle').textContent='GPS sem posição';$('gpsCoords').textContent=msg;$('gpsDot').classList.remove('active');
+}
+function updatePosition(pos){
+ currentPos={lat:pos.coords.latitude,lon:pos.coords.longitude,accuracy:pos.coords.accuracy,at:Date.now()};
+ const ll=[currentPos.lat,currentPos.lon], acc=Math.max(1,Number(currentPos.accuracy)||0);
+ if(gpsMarker)gpsMarker.setLatLng(ll);
+ else gpsMarker=L.circleMarker(ll,{radius:8,color:'#1459c7',weight:3,fillColor:'#4b91ff',fillOpacity:.95}).addTo(map).bindPopup('Minha posição GPS');
+ if(gpsAccuracyCircle)gpsAccuracyCircle.setLatLng(ll).setRadius(acc);
+ else gpsAccuracyCircle=L.circle(ll,{radius:acc,color:'#2876d2',weight:1,fillColor:'#4b91ff',fillOpacity:.10,interactive:false}).addTo(map);
+ $('gpsTitle').textContent='GPS ativo • posição atualizada';
+ $('gpsCoords').textContent=`Lat ${currentPos.lat.toFixed(6)} | Lon ${currentPos.lon.toFixed(6)}\nPrecisão informada: ±${Math.round(acc)} m • ${new Date().toLocaleTimeString('pt-BR')}`;
+ $('gpsDot').classList.add('active');
+}
+function startAutomaticGPS(){
+ if(!navigator.geolocation){gpsError({code:2});return}
+ $('gpsTitle').textContent='Solicitando acesso ao GPS…';
+ $('gpsCoords').textContent='Permita a localização quando o navegador perguntar. A posição será atualizada automaticamente.';
+ if(gpsWatchId!==null)navigator.geolocation.clearWatch(gpsWatchId);
+ gpsWatchId=navigator.geolocation.watchPosition(updatePosition,gpsError,{enableHighAccuracy:true,maximumAge:1500,timeout:30000});
+}
+$('retryGps').onclick=startAutomaticGPS;
+$('centerBtn').onclick=()=>{if(currentPos)map.setView([currentPos.lat,currentPos.lon],Math.max(map.getZoom(),15));else{$('gpsTitle').textContent='Aguardando posição GPS';$('gpsCoords').textContent='O aparelho ainda não forneceu uma posição.';startAutomaticGPS()}};
+$('savePoint').onclick=()=>{if(!currentPos){$('gpsTitle').textContent='GPS ainda sem posição';$('gpsCoords').textContent='Aguarde o GPS atualizar antes de salvar.';return}const name=$('pointName').value.trim()||'Ponto sem identificação';const pts=load('points',[]);pts.push({...currentPos,name,date:Date.now()});save('points',pts);$('pointName').value='';renderPoints();drawMachines()};
 function renderPoints(){const pts=load('points',[]);$('points').innerHTML=pts.length?pts.map((p,i)=>`<div class="point"><b>${esc(p.name)}</b><br>Lat ${p.lat.toFixed(6)} • Lon ${p.lon.toFixed(6)}<br><small>${new Date(p.date).toLocaleString('pt-BR')}</small><br><button class="secondary" onclick="copyPoint(${i})">Copiar coordenadas</button><button class="danger" onclick="delPoint(${i})">Excluir</button></div>`).join(''):'<p class="muted">Nenhum ponto salvo neste aparelho.</p>'}
 window.copyPoint=i=>{const p=load('points',[])[i];const s=`${p.lat}, ${p.lon}`;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(s);else prompt('Copie as coordenadas:',s)};
 window.delPoint=i=>{const a=load('points',[]);a.splice(i,1);save('points',a);renderPoints();drawMachines()};
@@ -131,5 +160,6 @@ map.on('click',e=>{
 });
 renderPoints();drawMachines();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+window.addEventListener('load',()=>{setTimeout(startAutomaticGPS,700)});
 </script>
 </body></html>
