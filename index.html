@@ -24,12 +24,17 @@ input{width:100%;padding:11px;border:1px solid #cbd6ce;border-radius:8px;margin:
 .point{border-top:1px solid #e5ebe6;padding:9px 0;font-size:13px}
 #pdfFile{width:100%;margin:8px 0}.machine-icon{background:#fff;border:2px solid #173d2b;border-radius:50%;width:24px;height:24px;text-align:center;line-height:20px;font-size:14px}
 .leaflet-control-attribution{font-size:9px}
-.gps-panel{background:#fff;border:1px solid #cbd8ce;border-radius:12px;padding:10px 12px;margin:0 0 12px;box-shadow:0 1px 5px #0001}
-.gps-overlay-head{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:#173d2b}
-.gps-dot{width:10px;height:10px;border-radius:50%;background:#9b9b9b;flex:none}
+.gps-panel{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;border:1px solid #cbd8ce;border-radius:10px;padding:7px 9px;margin:0 0 10px;box-shadow:0 1px 4px #00000010}
+.gps-info{flex:1 1 210px;min-width:0}
+.gps-overlay-head{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#173d2b}
+.gps-dot{width:8px;height:8px;border-radius:50%;background:#9b9b9b;flex:none}
 .gps-dot.active{background:#20a052;box-shadow:0 0 0 3px #20a05222}
-.gps-coords{font-size:12px;line-height:1.45;color:#34443a;margin:6px 0;overflow-wrap:anywhere;white-space:pre-line}
-.gps-panel button{font-size:12px;padding:8px 11px;margin:2px 5px 0 0;min-height:34px}
+.gps-coords{font-size:10px;line-height:1.3;color:#34443a;margin:3px 0 0;overflow-wrap:anywhere;white-space:pre-line}
+.gps-actions{display:flex;align-items:center;gap:5px;margin-left:auto}
+.gps-panel button{font-size:11px;padding:6px 9px;margin:0;min-height:30px}
+.gps-panel .gps-icon-button{width:32px;height:30px;padding:0;font-size:19px;line-height:1;border-radius:8px;display:inline-flex;align-items:center;justify-content:center}
+.gps-panel .gps-test-button{white-space:nowrap}
+@media(max-width:380px){.gps-info{flex-basis:100%}.gps-actions{margin-left:0}}
 </style>
 </head>
 <body>
@@ -44,10 +49,14 @@ input{width:100%;padding:11px;border:1px solid #cbd6ce;border-radius:8px;margin:
 </header>
 <main>
 <section class="gps-panel" id="gpsOverlay" aria-label="Posição GPS">
- <div class="gps-overlay-head"><span class="gps-dot" id="gpsDot"></span><span id="gpsTitle">GPS iniciando automaticamente…</span></div>
- <div class="gps-coords" id="gpsCoords">Aguardando autorização e sinal do aparelho.</div>
- <button id="centerBtn" type="button">Centralizar em mim</button>
- <button class="secondary" id="retryGps" type="button">Tentar GPS novamente</button>
+ <div class="gps-info">
+  <div class="gps-overlay-head"><span class="gps-dot" id="gpsDot"></span><span id="gpsTitle">GPS iniciando automaticamente…</span></div>
+  <div class="gps-coords" id="gpsCoords">Aguardando autorização e sinal do aparelho.</div>
+ </div>
+ <div class="gps-actions">
+  <button class="gps-icon-button" id="centerBtn" type="button" title="Centralizar no GPS" aria-label="Centralizar no GPS">⌖</button>
+  <button class="secondary gps-test-button" id="retryGps" type="button">Testar GPS automático</button>
+ </div>
 </section>
 <section class="panel tab-panel" data-panel="mapa">
 <h2>Mapa georreferenciado</h2>
