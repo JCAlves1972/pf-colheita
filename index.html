@@ -10,7 +10,9 @@
 <title>PF Colheita</title>
 <style>
 :root{font-family:Arial,sans-serif;color:#17231c;background:#eef2ee}*{box-sizing:border-box}
-body{margin:0}header{background:#173d2b;color:white;padding:14px 16px}header h1{font-size:21px;margin:0}header p{font-size:12px;margin:5px 0 0;opacity:.85}
+body{margin:0}header{background:#173d2b;color:white;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header h1{font-size:21px;margin:0}header p{font-size:12px;margin:5px 0 0;opacity:.85}
+.header-brand{flex:0 0 auto}.header-tabs{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;padding:2px 0}.header-tabs button{flex:0 0 auto;background:#28583d;color:#eaf2ec;border:1px solid #52745e;border-radius:8px;padding:9px 11px;margin:0;font-size:12px;white-space:nowrap}.header-tabs button[aria-selected="true"]{background:#fff;color:#173d2b;border-color:#fff}.tab-panel[hidden]{display:none!important}
+@media(max-width:560px){header{align-items:flex-start}.header-brand{width:100%}.header-tabs{width:100%;justify-content:flex-start}.header-tabs button{padding:8px 10px;font-size:12px}}
 main{padding:12px;max-width:1000px;margin:auto}.panel{background:white;border-radius:12px;padding:14px;margin:0 0 12px;box-shadow:0 1px 5px #0001}
 h2{font-size:16px;margin:0 0 10px}.muted{color:#617067;font-size:13px;line-height:1.4}
 button{border:0;border-radius:9px;background:#245b3d;color:white;padding:11px 13px;font-weight:600;font-size:14px;margin:4px 3px 4px 0}
@@ -32,10 +34,18 @@ input{width:100%;padding:11px;border:1px solid #cbd6ce;border-radius:8px;margin:
 </style>
 </head>
 <body>
-<header><h1>PF COLHEITA</h1><p>Posicionamento de máquinas • Planejamento de corte</p></header>
+<header>
+ <div class="header-brand"><h1>PF COLHEITA</h1><p>Posicionamento de máquinas • Planejamento de corte</p></div>
+ <nav class="header-tabs" aria-label="Ferramentas do aplicativo">
+  <button type="button" class="tab-button" data-tab="mapa" aria-selected="true">Mapa</button>
+  <button type="button" class="tab-button" data-tab="maquinas" aria-selected="false">Máquinas</button>
+  <button type="button" class="tab-button" data-tab="planejamento" aria-selected="false">Planejamento</button>
+  <button type="button" class="tab-button" data-tab="seguranca" aria-selected="false">Segurança</button>
+ </nav>
+</header>
 <main>
-<section class="panel">
-<h2>1. Mapa georreferenciado</h2>
+<section class="panel tab-panel" data-panel="mapa">
+<h2>Mapa georreferenciado</h2>
 <p class="muted">Carregue o mapa 2066 – IDEAL em PDF. Nesta versão de teste, o georreferenciamento interno desse mapa foi conferido: SIRGAS 2000, com limites geográficos extraídos do GeoPDF.</p>
 <input id="pdfFile" type="file" accept="application/pdf">
 <div id="map">
@@ -48,21 +58,21 @@ input{width:100%;padding:11px;border:1px solid #cbd6ce;border-radius:8px;margin:
 </div>
 <div class="status" id="mapStatus">Carregue o PDF 2066 – IDEAL para posicionar máquinas sobre o mapa.</div>
 </section>
-<section class="panel">
-<h2>2. Cadastrar máquina ou ponto</h2>
+<section class="panel tab-panel" data-panel="maquinas" hidden>
+<h2>Cadastrar máquina ou ponto</h2>
 <p class="muted">Digite a identificação livre e salve usando a posição GPS atual. Os pontos ficam guardados neste aparelho.</p>
 <label for="pointName">Nome ou código</label><input id="pointName" placeholder="Ex.: Máquina 07 / Ponto inicial">
 <button id="savePoint">Salvar posição atual</button>
 <div id="points"></div>
 </section>
-<section class="panel">
-<h2>3. Planejar abertura de corte</h2>
+<section class="panel tab-panel" data-panel="planejamento" hidden>
+<h2>Planejar abertura de corte</h2>
 <p class="muted">Toque em “Marcar início” e depois toque no mapa para escolher o ponto inicial. Em seguida, marque o destino para desenhar a linha e o sentido de avanço. Confira o traçado no mapa antes de usar na operação.</p>
 <div class="row"><button id="startPlan">Marcar início</button><button class="secondary" id="endPlan">Marcar destino</button></div>
 <button class="secondary" id="clearPlan">Limpar planejamento</button>
 <div class="status" id="planStatus">Nenhuma linha de corte marcada.</div>
 </section>
-<section class="panel">
+<section class="panel tab-panel" data-panel="seguranca" hidden>
 <h2>Observações de segurança</h2>
 <p class="muted">O mapa original permanece como referência. Respeite alertas de declividade lateral, talhões bloqueados, rebrota, estradas, hidrografia e demais restrições indicadas pela Bracell. O GPS de celular tem precisão variável (não é RTK).</p>
 </section>
@@ -71,6 +81,12 @@ input{width:100%;padding:11px;border:1px solid #cbd6ce;border-radius:8px;margin:
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
+function openTab(name){
+ document.querySelectorAll('[data-panel]').forEach(panel=>{panel.hidden=panel.dataset.panel!==name});
+ document.querySelectorAll('.tab-button').forEach(btn=>btn.setAttribute('aria-selected',String(btn.dataset.tab===name)));
+ if(name==='mapa')setTimeout(()=>map.invalidateSize(),80);
+}
+document.querySelectorAll('.tab-button').forEach(btn=>btn.addEventListener('click',()=>openTab(btn.dataset.tab)));
 const DB='pf-colheita-local-v1';
 const GEO={south:-22.7239,west:-49.1204,north:-22.6796,east:-49.0651,
  bbox:[22.122,9.41857,1476.92,1173.22]};
