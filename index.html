@@ -189,7 +189,7 @@ function refreshPlanMachines(){
  if(previous!=='' && pts[Number(previous)])select.value=previous;
 }
 window.copyPoint=i=>{const p=load('points',[])[i];const s=`${p.lat}, ${p.lon}`;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(s);else prompt('Copie as coordenadas:',s)};
-window.delPoint=i=>{const a=load('points',[]);a.splice(i,1);save('points',a);renderPoints();drawMachines()};
+window.delPoint=i=>{const a=load('points',[]);a.splice(i,1);save('points',a);renderPoints();drawMachines();refreshPlanMachines()};
 $('startPlan').onclick=()=>{
  const selected=$('planMachine').value;
  if(selected===''){status('planStatus','Selecione primeiro a máquina cadastrada que fará esta abertura.');return}
@@ -197,9 +197,10 @@ $('startPlan').onclick=()=>{
  if(!machine){status('planStatus','A máquina selecionada não foi encontrada. Atualize o cadastro e tente novamente.');refreshPlanMachines();return}
  planningMachine={name:machine.name,index:Number(selected)};
  planningMode='start';
- status('planStatus',`Máquina selecionada: ${machine.name}. Agora toque no mapa para marcar o início da abertura.`);
+ status('planStatus',`Máquina selecionada: ${machine.name}. O mapa será aberto para você tocar no ponto inicial.`);
+ openTab('mapa');
 };
-$('endPlan').onclick=()=>{if(!planStart){status('planStatus','Marque primeiro o ponto inicial.');return}planningMode='end';status('planStatus','Toque no mapa para marcar o destino e o sentido de avanço.')};
+$('endPlan').onclick=()=>{if(!planStart){status('planStatus','Marque primeiro o ponto inicial.');return}planningMode='end';status('planStatus','O mapa será aberto. Toque no local do destino e do sentido de avanço.');openTab('mapa')};
 $('clearPlan').onclick=()=>{planMarkers.forEach(m=>map.removeLayer(m));planMarkers=[];if(planLine)map.removeLayer(planLine);planLine=null;planStart=null;planEnd=null;planningMode=null;planningMachine=null;status('planStatus','Planejamento apagado.')};
 map.on('click',e=>{
  if(!planningMode)return;
@@ -209,9 +210,10 @@ map.on('click',e=>{
   const startMarker=L.marker(planStart).addTo(map).bindPopup(`<b>INÍCIO DA ABERTURA</b><br>Máquina: ${esc(machineName)}<br>Lat ${planStart.lat.toFixed(6)}<br>Lon ${planStart.lng.toFixed(6)}`);
   startMarker.bindTooltip(`Início • ${esc(machineName)}`,{permanent:true,direction:'top',offset:[0,-12],className:'machine-start-label'});
   planMarkers.push(startMarker);startMarker.openPopup();planningMode=null;
-  status('planStatus',`Início marcado para a máquina ${machineName}: ${planStart.lat.toFixed(6)}, ${planStart.lng.toFixed(6)}. Agora toque em “Marcar destino”.`)
+  status('planStatus',`Início marcado para a máquina ${machineName}: ${planStart.lat.toFixed(6)}, ${planStart.lng.toFixed(6)}. Agora toque em “Marcar destino”.`);
+  openTab('planejamento');
  }
- else if(planningMode==='end'){planEnd=e.latlng;const machineName=planningMachine?.name||'Máquina não identificada';planMarkers.push(L.marker(planEnd).addTo(map).bindPopup(`Destino / sentido de avanço<br>Máquina: ${esc(machineName)}`));planLine=L.polyline([planStart,planEnd],{color:'#e04b2f',weight:5,opacity:.9}).addTo(map);const d=map.distance(planStart,planEnd);status('planStatus',`Máquina: ${machineName}. Linha de planejamento: ${d.toFixed(1)} metros em linha reta. Início → destino. Confirme visualmente o traçado e as restrições do mapa.`);planningMode=null}
+ else if(planningMode==='end'){planEnd=e.latlng;const machineName=planningMachine?.name||'Máquina não identificada';planMarkers.push(L.marker(planEnd).addTo(map).bindPopup(`Destino / sentido de avanço<br>Máquina: ${esc(machineName)}`));planLine=L.polyline([planStart,planEnd],{color:'#e04b2f',weight:5,opacity:.9}).addTo(map);const d=map.distance(planStart,planEnd);status('planStatus',`Máquina: ${machineName}. Linha de planejamento: ${d.toFixed(1)} metros em linha reta. Início → destino. Abra a guia Mapa para conferir o traçado e as restrições.`);planningMode=null;openTab('planejamento')}
 });
 renderPoints();drawMachines();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
