@@ -69,10 +69,12 @@ input{width:100%;padding:11px;border:1px solid #cbd6ce;border-radius:8px;margin:
 </section>
 <section class="panel tab-panel" data-panel="maquinas" hidden>
 <h2>Cadastrar máquina ou ponto</h2>
-<p class="muted">Informe o número real da máquina. Ele será exibido no marcador do mapa e no planejamento.</p>
+<p class="muted">Cadastre cada máquina pelo número real. Selecione uma máquina e toque em “Aplicar no mapa”; depois toque no local correto do GeoPDF. As outras máquinas permanecem salvas.</p>
 <label for="pointName">Descrição (opcional)</label><input id="pointName" placeholder="Ex.: Harvester">
 <label for="machineNumber">Número real da máquina</label><input id="machineNumber" type="text" inputmode="text" autocomplete="off" placeholder="Ex.: 10197">
-<button id="savePoint">Salvar posição atual</button>
+<button id="savePoint">Cadastrar máquina</button>
+<div class="status" id="machineStatus">Cadastre ou selecione uma máquina.</div>
+<h3>Máquinas cadastradas</h3>
 <div id="points"></div>
 </section>
 <section class="panel tab-panel" data-panel="planejamento" hidden>
@@ -105,15 +107,12 @@ const DB='pf-colheita-local-v1';
 const GEO={south:-22.7239,west:-49.1204,north:-22.6796,east:-49.0651,
  bbox:[22.122,9.41857,1476.92,1173.22]};
 let currentPos=null, mapReady=false, pdfLayer=null, gpsMarker=null, gpsAccuracyCircle=null, gpsWatchId=null, machineLayers=[];
-let planningMode=null, planStart=null, planEnd=null, planLine=null, planMarkers=[], planningMachine=null;
+let planningMode=null, planStart=null, planEnd=null, planLine=null, planMarkers=[], planningMachine=null, machinePlacementId=null;
 function load(key,fallback){try{return JSON.parse(localStorage.getItem(DB+key))??fallback}catch(e){return fallback}}
 function save(key,val){localStorage.setItem(DB+key,JSON.stringify(val))}
 function getMachineNumber(p){
- const saved=String(p.machineNumber||'').trim();
- if(saved)return saved;
- const name=String(p.name||'').trim();
- const match=name.match(/^(?:máquina\\s*)?(\\d+[a-z0-9-]*)$/i);
- return match?match[1]:'';
+ const saved=String(p.machineNumber||'').trim();if(saved)return saved;
+ const name=String(p.name||'').trim();const match=name.match(/^(?:máquina\s*)?(\d+[a-z0-9-]*)$/i);return match?match[1]:'';
 }
 function status(id,msg){$(id).textContent=msg}
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -126,10 +125,10 @@ function drawMachines(){
  machineLayers.forEach(l=>map.removeLayer(l));machineLayers=[];
  load('points',[]).forEach(p=>{
   const number=getMachineNumber(p);
-  const iconHtml=number?`<div class="machine-number-pin">${esc(number)}</div>`:'<div class="machine-icon">🚜</div>';
+  const iconHtml=number?`<div class="machine-number-pin">${esc(number)}</div>`:'<div class="machine-icon">📍</div>';
   const icon=L.divIcon({className:'',html:iconHtml,iconSize:number?[66,38]:[24,24],iconAnchor:number?[33,19]:[12,12]});
   const title=number?`Máquina nº ${esc(number)}`:esc(p.name);
-  const m=L.marker([p.lat,p.lon],{icon}).addTo(map).bindPopup(`<b>${title}</b><br>${esc(p.name||'Máquina')}<br>Lat ${p.lat.toFixed(6)}<br>Lon ${p.lon.toFixed(6)}`);
+  const m=L.marker([p.lat,p.lon],{icon}).addTo(map).bindPopup(`<b>${title}</b><br>${esc(p.name||'Ponto')}<br>Lat ${p.lat.toFixed(6)}<br>Lon ${p.lon.toFixed(6)}`);
   machineLayers.push(m);
  });
 }
@@ -187,10 +186,19 @@ function startAutomaticGPS(){
 }
 $('retryGps').onclick=startAutomaticGPS;
 $('centerBtn').onclick=()=>{if(currentPos)map.setView([currentPos.lat,currentPos.lon],Math.max(map.getZoom(),15));else{$('gpsTitle').textContent='Aguardando posição GPS';$('gpsCoords').textContent='O aparelho ainda não forneceu uma posição.';startAutomaticGPS()}};
-"$('savePoint').onclick=()=>{if(!currentPos){$('gpsTitle').textContent='GPS ainda sem posição';$('gpsCoords').textContent='Aguarde o GPS atualizar antes de salvar.';return}const name=$('pointName').value.trim()||'Máquina';const machineNumber=$('machineNumber').value.trim();if(!machineNumber){alert('Digite o número real da máquina.');return}const pts=load('points',[]);if(pts.some(p=>getMachineNumber(p).toLowerCase()===machineNumber.toLowerCase())){alert('Este número de máquina já está cadastrado.');return}pts.push({...currentPos,name,machineNumber,date:Date.now()});save('points',pts);$('pointName').value='';$('machineNumber').value='';renderPoints();drawMachines()};
-function renderPoints(){
+$('savePoint').onclick=()=>{
+ if(!currentPos){status('machineStatus','GPS ainda sem posição. Aguarde a atualização antes de cadastrar.');return}
+ const name=$('pointName').value.trim()||'Máquina';const machineNumber=$('machineNumber').value.trim();
+ if(!machineNumber){status('machineStatus','Digite o número real da máquina.');return}
  const pts=load('points',[]);
- $('points').innerHTML=pts.length?pts.map((p,i)=>{const n=getMachineNumber(p);return `<div class="point"><b>${n?`Máquina nº ${esc(n)} — `:''}${esc(p.name)}</b><br>Lat ${p.lat.toFixed(6)} • Lon ${p.lon.toFixed(6)}<br><small>${new Date(p.date).toLocaleString('pt-BR')}</small><br><button class="secondary" onclick="copyPoint(${i})">Copiar coordenadas</button><button class="danger" onclick="delPoint(${i})">Excluir</button></div>`}).join(''):'<p class="muted">Nenhum ponto salvo neste aparelho.</p>';
+ if(pts.some(p=>getMachineNumber(p).toLowerCase()===machineNumber.toLowerCase())){status('machineStatus','Este número já está cadastrado. Selecione a máquina na lista abaixo.');return}
+ pts.push({...currentPos,name,machineNumber,date:Date.now()});save('points',pts);
+ $('pointName').value='';$('machineNumber').value='';renderPoints();drawMachines();
+ status('machineStatus',`Máquina nº ${machineNumber} cadastrada e salva na posição GPS atual.`);
+};
+function renderPoints(){
+ const pts=load('points',[]);const machines=pts.map((p,i)=>({p,i,n:getMachineNumber(p)})).filter(x=>x.n);
+ $('points').innerHTML=machines.length?machines.map(x=>`<div class="point"><b>Máquina nº ${esc(x.n)}</b>${x.p.name&&x.p.name!=='Máquina'?`<br>${esc(x.p.name)}`:''}<br>Lat ${x.p.lat.toFixed(6)} • Lon ${x.p.lon.toFixed(6)}<br><button class="secondary" onclick="applyMachine(${x.i})">Aplicar no mapa</button><button class="danger" onclick="deleteMachine(${x.i})">Excluir</button></div>`).join(''):'<p class="muted">Nenhuma máquina cadastrada.</p>';
  refreshPlanMachines();
 }
 function refreshPlanMachines(){
@@ -198,9 +206,11 @@ function refreshPlanMachines(){
  if(!select)return;
  const previous=select.value;
  const pts=load('points',[]);
- select.innerHTML='<option value="">Selecione uma máquina cadastrada</option>'+pts.map((p,i)=>({p,i,n:getMachineNumber(p)})).filter(x=>x.n).map(x=>`<option value="${x.i}">Nº ${esc(x.n)}${x.p.name?' — '+esc(x.p.name):''}</option>`).join('');
+ select.innerHTML='<option value="">Selecione uma máquina cadastrada</option>'+pts.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join('');
  if(previous!=='' && pts[Number(previous)])select.value=previous;
 }
+window.applyMachine=i=>{const p=load('points',[])[i];if(!p)return;machinePlacementId=i;status('machineStatus',`Máquina nº ${getMachineNumber(p)} selecionada. Abra o Mapa e toque no local correto para posicioná-la. As outras máquinas serão mantidas.`);openTab('mapa');};
+window.deleteMachine=i=>{const a=load('points',[]);const p=a[i];if(!p)return;if(!confirm(`Excluir a máquina nº ${getMachineNumber(p)}?`))return;a.splice(i,1);save('points',a);machinePlacementId=null;renderPoints();drawMachines();};
 window.copyPoint=i=>{const p=load('points',[])[i];const s=`${p.lat}, ${p.lon}`;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(s);else prompt('Copie as coordenadas:',s)};
 window.delPoint=i=>{const a=load('points',[]);a.splice(i,1);save('points',a);renderPoints();drawMachines();refreshPlanMachines()};
 $('startPlan').onclick=()=>{
@@ -208,7 +218,7 @@ $('startPlan').onclick=()=>{
  if(selected===''){status('planStatus','Selecione primeiro a máquina cadastrada que fará esta abertura.');return}
  const machine=load('points',[])[Number(selected)];
  if(!machine){status('planStatus','A máquina selecionada não foi encontrada. Atualize o cadastro e tente novamente.');refreshPlanMachines();return}
- planningMachine={name:machine.name,machineNumber:getMachineNumber(machine),index:Number(selected)};
+ planningMachine={name:machine.name,index:Number(selected)};
  planningMode='start';
  status('planStatus',`Máquina selecionada: ${machine.name}. O mapa será aberto para você tocar no ponto inicial.`);
  openTab('mapa');
@@ -216,19 +226,18 @@ $('startPlan').onclick=()=>{
 $('endPlan').onclick=()=>{if(!planStart){status('planStatus','Marque primeiro o ponto inicial.');return}planningMode='end';status('planStatus','O mapa será aberto. Toque no local do destino e do sentido de avanço.');openTab('mapa')};
 $('clearPlan').onclick=()=>{planMarkers.forEach(m=>map.removeLayer(m));planMarkers=[];if(planLine)map.removeLayer(planLine);planLine=null;planStart=null;planEnd=null;planningMode=null;planningMachine=null;status('planStatus','Planejamento apagado.')};
 map.on('click',e=>{
+ if(machinePlacementId!==null){const pts=load('points',[]);const p=pts[machinePlacementId];if(p){p.lat=e.latlng.lat;p.lon=e.latlng.lng;p.date=Date.now();save('points',pts);drawMachines();renderPoints();status('machineStatus',`Máquina nº ${getMachineNumber(p)} posicionada. As demais máquinas continuam salvas.`);}machinePlacementId=null;return;}
  if(!planningMode)return;
  if(planningMode==='start'){
   planStart=e.latlng;planMarkers.forEach(m=>map.removeLayer(m));planMarkers=[];if(planLine)map.removeLayer(planLine);planLine=null;
   const machineName=planningMachine?.name||'Máquina não identificada';
-  const machineNumber=planningMachine?.machineNumber||'';
-  const numberIcon=L.divIcon({className:'',html:`<div class="machine-number-pin">${esc(machineNumber)}</div>`,iconSize:[66,38],iconAnchor:[33,19]});
-  const startMarker=L.marker(planStart,{icon:numberIcon}).addTo(map).bindPopup(`<b>INÍCIO DA ABERTURA</b><br>Número real: ${esc(machineNumber)}<br>Máquina: ${esc(machineName)}<br>Lat ${planStart.lat.toFixed(6)}<br>Lon ${planStart.lng.toFixed(6)}`);
-  startMarker.bindTooltip(`Máquina nº ${esc(machineNumber)}`,{permanent:true,direction:'top',offset:[0,-20],className:'machine-start-label'});
+  const startMarker=L.marker(planStart).addTo(map).bindPopup(`<b>INÍCIO DA ABERTURA</b><br>Máquina: ${esc(machineName)}<br>Lat ${planStart.lat.toFixed(6)}<br>Lon ${planStart.lng.toFixed(6)}`);
+  startMarker.bindTooltip(`Início • ${esc(machineName)}`,{permanent:true,direction:'top',offset:[0,-12],className:'machine-start-label'});
   planMarkers.push(startMarker);startMarker.openPopup();planningMode=null;
-  status('planStatus',`Início marcado para a máquina nº ${machineNumber} (${machineName}): ${planStart.lat.toFixed(6)}, ${planStart.lng.toFixed(6)}. Agora toque em “Marcar destino”.`);
+  status('planStatus',`Início marcado para a máquina ${machineName}: ${planStart.lat.toFixed(6)}, ${planStart.lng.toFixed(6)}. Agora toque em “Marcar destino”.`);
   openTab('planejamento');
  }
- else if(planningMode==='end'){planEnd=e.latlng;const machineName=planningMachine?.name||'Máquina não identificada';const machineNumber=planningMachine?.machineNumber||'';planMarkers.push(L.marker(planEnd).addTo(map).bindPopup(`Destino / sentido de avanço<br>Máquina nº ${esc(machineNumber)} — ${esc(machineName)}`));planLine=L.polyline([planStart,planEnd],{color:'#e04b2f',weight:5,opacity:.9}).addTo(map);const d=map.distance(planStart,planEnd);status('planStatus',`Máquina nº ${machineNumber} (${machineName}). Linha de planejamento: ${d.toFixed(1)} metros em linha reta. Início → destino.`);planningMode=null;openTab('planejamento')}
+ else if(planningMode==='end'){planEnd=e.latlng;const machineName=planningMachine?.name||'Máquina não identificada';planMarkers.push(L.marker(planEnd).addTo(map).bindPopup(`Destino / sentido de avanço<br>Máquina: ${esc(machineName)}`));planLine=L.polyline([planStart,planEnd],{color:'#e04b2f',weight:5,opacity:.9}).addTo(map);const d=map.distance(planStart,planEnd);status('planStatus',`Máquina: ${machineName}. Linha de planejamento: ${d.toFixed(1)} metros em linha reta. Início → destino. Abra a guia Mapa para conferir o traçado e as restrições.`);planningMode=null;openTab('planejamento')}
 });
 renderPoints();drawMachines();
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
